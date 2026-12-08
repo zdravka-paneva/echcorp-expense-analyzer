@@ -1,0 +1,116 @@
+{
+  "name": "WF-9 Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "b5925a3b-6cd5-506a-ac06-4eb3ff7a8ad9",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Unexpected crashes in production executions of WF-1 / WF-2 land here.\nconst e = $json;\nreturn [{ json: {\n  source: 'error_workflow',\n  error_code: 'UNHANDLED',\n  error_message: String(e.execution?.error?.message || e.trigger?.error?.message || 'unknown').slice(0, 2000),\n  workflow_name: e.workflow?.name || null,\n  node_name: e.execution?.lastNodeExecuted || null,\n  execution_id: e.execution?.id ? String(e.execution.id) : null,\n  execution_url: e.execution?.url || null,\n  payload: JSON.stringify({ mode: e.execution?.mode || null, retryOf: e.execution?.retryOf || null }),\n} }];\n"
+      },
+      "id": "1f81d8fe-24ac-552a-8acc-20f524838419",
+      "name": "Format error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "error_logs",
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "source",
+              "fieldValue": "={{ $json.source }}"
+            },
+            {
+              "fieldId": "error_code",
+              "fieldValue": "={{ $json.error_code }}"
+            },
+            {
+              "fieldId": "error_message",
+              "fieldValue": "={{ $json.error_message }}"
+            },
+            {
+              "fieldId": "workflow_name",
+              "fieldValue": "={{ $json.workflow_name }}"
+            },
+            {
+              "fieldId": "node_name",
+              "fieldValue": "={{ $json.node_name }}"
+            },
+            {
+              "fieldId": "execution_id",
+              "fieldValue": "={{ $json.execution_id }}"
+            },
+            {
+              "fieldId": "execution_url",
+              "fieldValue": "={{ $json.execution_url }}"
+            },
+            {
+              "fieldId": "payload",
+              "fieldValue": "={{ $json.payload }}"
+            }
+          ]
+        }
+      },
+      "id": "78e3c83f-78a1-5693-8c1f-89d49f454669",
+      "name": "Log to error_logs",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format error": {
+      "main": [
+        [
+          {
+            "node": "Log to error_logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "pinData": {},
+  "active": false
+}

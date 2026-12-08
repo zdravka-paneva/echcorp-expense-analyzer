@@ -1,0 +1,377 @@
+{
+  "name": "WF-2 Expense History",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "history",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "47f8df8a-2cb9-54be-822c-b77656357b35",
+      "name": "Webhook POST /history",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "dfe894db-984a-56a5-96c9-9a437c4a0903"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Defense in depth: the Next.js proxy already validated, but n8n never trusts its caller.\nconst clean = (s, max) => String(s ?? '').normalize('NFC').replace(/[\\u0000-\\u0008\\u000B-\\u001F\\u007F]/g, ' ').trim().slice(0, max);\nconst NAME_RE = /^[\\p{L}][\\p{L}\\s'.-]{1,59}$/u;\nconst ID_RE = /^[\\p{L}\\p{N}_\\-./]{1,40}$/u;\n\nconst body = $input.first().json.body || {};\nconst first_name = clean(body.firstName, 60);\nconst last_name = clean(body.lastName, 60);\nconst employee_id = clean(body.employeeId, 40);\nlet error = null;\nif (!NAME_RE.test(first_name) || !NAME_RE.test(last_name)) error = 'Невалидни имена.';\nelse if (!ID_RE.test(employee_id)) error = 'Невалиден служебен номер.';\nreturn [{ json: { valid: !error, error_message: error, first_name, last_name, employee_id } }];\n"
+      },
+      "id": "5a47080e-9236-5905-a662-a09e07bba612",
+      "name": "Normalize input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9e1df3f2-c631-55e8-b8be-23dde217e896",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "54a57a3f-0f97-572e-bce3-69dd3f566874",
+      "name": "Valid input?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { status: 400, body: { ok: false, code: 'VALIDATION', message: $json.error_message || 'Невалидни данни.' } } }];\n"
+      },
+      "id": "f7771f6e-4589-5353-ab1f-dd3cfc4ab63c",
+      "name": "Validation error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "users",
+        "returnAll": false,
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "employee_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.employee_id }}"
+            }
+          ]
+        },
+        "limit": 5
+      },
+      "id": "c106be99-e48a-502d-b636-9b7870392a9b",
+      "name": "Find employee",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        720,
+        0
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Name + ID must match the same row in users. Same answer for wrong name or wrong ID (no enumeration).\nconst input = $('Normalize input').first();\nconst rows = $input.all().map(i => i.json).filter(r => r && r.id);\nconst norm = s => String(s || '').normalize('NFC').toLocaleLowerCase('bg').replace(/\\s+/g, ' ').trim();\nconst match = rows.find(r =>\n  norm(r.first_name) === norm(input.json.first_name) &&\n  norm(r.last_name) === norm(input.json.last_name) &&\n  String(r.employee_id) === input.json.employee_id\n);\nreturn [{\n  json: { ...input.json, user_id: match ? match.id : null, user_role: match ? match.role : null },\n  binary: input.binary,\n}];\n"
+      },
+      "id": "89bcc927-b282-57a2-a413-4fce32b44f2c",
+      "name": "Verify employee",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fb4c9e01-03f4-5500-b8b7-18244d1efee5",
+              "leftValue": "={{ !!$json.user_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "5ab71ce8-db47-5fb5-bafa-e803d24d7041",
+      "name": "Known employee?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { status: 403, body: { ok: false, code: 'UNKNOWN_EMPLOYEE', message: 'Не намерихме служител с тези имена и служебен номер.' } } }];\n"
+      },
+      "id": "344afb8a-285b-5caa-bca4-d778d19af81d",
+      "name": "Unknown employee",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "expenses",
+        "returnAll": true,
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "user_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.user_id }}"
+            }
+          ]
+        }
+      },
+      "id": "a225b00a-22f1-5493-8c6b-d6daa7f0539d",
+      "name": "Get expenses",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        0
+      ],
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const emp = $('Verify employee').first().json;\nconst rows = $input.all().map(i => i.json).filter(r => r && r.id);\nrows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));\nconst round = n => Math.round(n * 100) / 100;\nconst totals = { count: rows.length, total_bgn: 0, approved_bgn: 0, by_category: {}, by_status: {} };\nfor (const r of rows) {\n  const v = Number(r.amount_bgn) || 0;\n  totals.total_bgn += v;\n  if (r.status === 'Approved') totals.approved_bgn += v;\n  for (const [key, bucket] of [[r.category, totals.by_category], [r.status, totals.by_status]]) {\n    bucket[key] = bucket[key] || { count: 0, total_bgn: 0 };\n    bucket[key].count += 1;\n    bucket[key].total_bgn = round(bucket[key].total_bgn + v);\n  }\n}\ntotals.total_bgn = round(totals.total_bgn);\ntotals.approved_bgn = round(totals.approved_bgn);\nconst expenses = rows.slice(0, 100).map(r => ({\n  id: r.id, merchant: r.merchant, receipt_date: r.receipt_date,\n  amount: r.amount === null ? null : Number(r.amount), currency: r.currency,\n  amount_bgn: r.amount_bgn === null ? null : Number(r.amount_bgn),\n  category: r.category, status: r.status, status_reason: r.status_reason,\n  employee_comment: r.employee_comment, jailbreak_detected: r.jailbreak_detected,\n  has_image: !!r.image_url, created_at: r.created_at,\n}));\nreturn [{ json: { status: 200, body: { ok: true, data: {\n  employee: { first_name: emp.first_name, last_name: emp.last_name, employee_id: emp.employee_id },\n  expenses, totals,\n} } } }];\n"
+      },
+      "id": "9e61b903-c2c8-50bf-a336-dd2b7c151163",
+      "name": "Aggregate history",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "id": "39d2e089-6fb8-5699-bc48-7e8dce8bdd03",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook POST /history": {
+      "main": [
+        [
+          {
+            "node": "Normalize input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize input": {
+      "main": [
+        [
+          {
+            "node": "Valid input?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid input?": {
+      "main": [
+        [
+          {
+            "node": "Find employee",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validation error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validation error": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find employee": {
+      "main": [
+        [
+          {
+            "node": "Verify employee",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify employee": {
+      "main": [
+        [
+          {
+            "node": "Known employee?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Known employee?": {
+      "main": [
+        [
+          {
+            "node": "Get expenses",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unknown employee",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unknown employee": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get expenses": {
+      "main": [
+        [
+          {
+            "node": "Aggregate history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate history": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "REPLACE_WITH_WF9_ID"
+  },
+  "pinData": {},
+  "active": false
+}
