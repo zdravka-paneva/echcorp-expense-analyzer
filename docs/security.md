@@ -31,3 +31,9 @@
 - Имена + служебен номер не са истинска автентикация. За продукция: SSO / magic link.
 - Инжекция, открита само в снимката (`suspicious_instructions_found`), води до Manual Review, но не се записва в `jailbreak_attempts`.
 - `image_url` сочи към приватния обект в Storage. Отваря се само със service ключ или signed URL.
+
+## Сканиране за сикрети
+1. **Лаптоп:** gitleaks pre-commit hook (`.pre-commit-config.yaml`; `pre-commit install`). `gitleaks git -v` по цялата история: няма находки (единственото фалшиво попадение, празен placeholder в първата версия на `.env.example`, е в `.gitleaksignore`).
+2. **GitHub:** Secret scanning + Push protection (Settings → Code security).
+3. **n8n експорти:** `grep -nE "sk-|AIza|Bearer |eyJ|-----BEGIN" n8n/workflows/*.json` не намира нищо.
+4. **Claude Code:** deny правила в `.claude/settings.json` за `.env*`, `secrets/**`, `service-account*.json`, `.vercel/**`.
