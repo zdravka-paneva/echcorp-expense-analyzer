@@ -540,13 +540,13 @@
     },
     {
       "parameters": {
-        "modelName": "models/gemini-2.5-flash",
+        "modelName": "models/gemini-3.8-flash",
         "options": {
           "temperature": 0
         }
       },
-      "id": "20f828ed-4666-5c3d-8a19-ffb8056ef2bf",
-      "name": "Gemini 2.5 Flash (temp 0)",
+      "id": "56eabe65-c257-52c1-979b-d441db725bee",
+      "name": "Gemini Flash (temp 0)",
       "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1,
       "position": [
@@ -1155,7 +1155,7 @@
         ]
       ]
     },
-    "Gemini 2.5 Flash (temp 0)": {
+    "Gemini Flash (temp 0)": {
       "ai_languageModel": [
         [
           {

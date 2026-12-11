@@ -1,12 +1,12 @@
 # TechCorp Expense Analyzer (PoC)
 
-Уеб приложение (оптимизирано за смартфон), в което служител качва снимка на касова бележка и/или описва разхода с текст. n8n извлича данните с AI (Gemini 2.5 Flash vision), проверява фирмената политика и записва разхода в Supabase. Практическа задача от Encorp AI Academy (AI automation).
+Уеб приложение (оптимизирано за смартфон), в което служител качва снимка на касова бележка и/или описва разхода с текст. n8n извлича данните с AI (Gemini 3.8 Flash vision), проверява фирмената политика и записва разхода в Supabase. Практическа задача от Encorp AI Academy (AI automation).
 
 | Слой | Технология |
 |---|---|
 | Frontend | Next.js 16 (App Router, TypeScript, Tailwind), изцяло vibecoded с Claude Code, деплой във Vercel (`fra1`) |
 | Backend logic | n8n: WF-1 Expense Intake, WF-2 Expense History, WF-9 Error Handler |
-| AI | Google Gemini 2.5 Flash, temperature 0, Structured Output Parser |
+| AI | Google Gemini 3.8 Flash, temperature 0, Structured Output Parser |
 | Database | Supabase (Frankfurt), схема създадена само през Supabase MCP |
 
 ## Как работи

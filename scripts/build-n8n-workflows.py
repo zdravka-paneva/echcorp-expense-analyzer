@@ -15,7 +15,7 @@ OUT = ROOT / "n8n" / "workflows"
 PROMPTS = ROOT / "prompts"
 
 SUPABASE_URL = "https://gbsyfyivblrvjkblndxy.supabase.co"  # public project URL, not a secret
-GEMINI_MODEL = "models/gemini-2.5-flash"
+GEMINI_MODEL = "models/gemini-3.8-flash"
 POLICY_VERSION = "v1.0-2026-12-08"
 
 EXTRACT_SYSTEM = (PROMPTS / "extract-system.md").read_text()
@@ -561,7 +561,7 @@ def wf1():
         parser("Expense schema (image)", EXTRACT_SCHEMA, at(15, -2)),
         chain("Extract & classify (text)", EXTRACT_USER, EXTRACT_SYSTEM, at(15, 1), **AI_OPTS),
         parser("Expense schema (text)", EXTRACT_SCHEMA, at(15, 2)),
-        gemini("Gemini 2.5 Flash (temp 0)", at(14, 2)),
+        gemini("Gemini Flash (temp 0)", at(14, 2)),
         code("Policy engine", POLICY_ENGINE.replace("__POLICY_VERSION__", POLICY_VERSION), at(16, 0)),
         if_true("Readable?", "={{ $json.readable }}", at(17, 0)),
         sb_create(
@@ -647,7 +647,7 @@ def wf1():
     connect(c, "Error response", "Respond to Webhook")
 
     for target in ["Jailbreak check", "Extract & classify (image)", "Extract & classify (text)"]:
-        connect(c, "Gemini 2.5 Flash (temp 0)", target, 0, kind="ai_languageModel")
+        connect(c, "Gemini Flash (temp 0)", target, 0, kind="ai_languageModel")
     connect(c, "Jailbreak schema", "Jailbreak check", 0, kind="ai_outputParser")
     connect(c, "Expense schema (image)", "Extract & classify (image)", 0, kind="ai_outputParser")
     connect(c, "Expense schema (text)", "Extract & classify (text)", 0, kind="ai_outputParser")

@@ -5,7 +5,7 @@ flowchart LR
   B[Браузър<br/>Next.js UI] -->|POST /api/expenses<br/>POST /api/history| P[Next.js route handlers<br/>Vercel fra1]
   P -->|X-Webhook-Secret| W1[n8n WF-1<br/>Expense Intake]
   P -->|X-Webhook-Secret| W2[n8n WF-2<br/>Expense History]
-  W1 --> G[Gemini 2.5 Flash<br/>vision, temp 0]
+  W1 --> G[Gemini 3.8 Flash<br/>vision, temp 0]
   W1 --> S[(Supabase<br/>Frankfurt)]
   W2 --> S
   W1 -. грешка .-> W9[n8n WF-9<br/>Error Handler]

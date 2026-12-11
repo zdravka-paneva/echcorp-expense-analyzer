@@ -10,7 +10,7 @@
 ## 2. Импорт
 1. Workflows → Import from File → `n8n/workflows/WF-9-error-handler.json`. Избери credential `Supabase TechCorp` в „Log to error_logs“. Запази.
 2. Импортирай `WF-1-expense-intake.json` и `WF-2-expense-history.json`.
-3. Във всеки node с червен триъгълник избери credential: Webhook → `TechCorp Webhook Secret`; Supabase nodes и „Upload receipt to Storage“ → `Supabase TechCorp`; „Gemini 2.5 Flash“ → `Gemini`.
+3. Във всеки node с червен триъгълник избери credential: Webhook → `TechCorp Webhook Secret`; Supabase nodes и „Upload receipt to Storage“ → `Supabase TechCorp`; „Gemini Flash (temp 0)“ → `Gemini`.
 4. Workflow Settings → **Error Workflow** → `WF-9 Error Handler` (на WF-1 и WF-2).
 5. **Publish** на WF-1 и WF-2 (Save ≠ live).
 
