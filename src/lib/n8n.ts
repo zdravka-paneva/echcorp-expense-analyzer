@@ -72,7 +72,7 @@ export async function callN8n<T>(path: "expense" | "history", body: FormData | o
   try {
     json = await res.json();
   } catch {
-    console.error(`[n8n] ${path} returned non-JSON, status ${res.status}`);
+    console.error(`[n8n] ${path} returned non-JSON, status ${res.status}, content-type ${res.headers.get("content-type") ?? "none"}`);
     return apiError("INTERNAL");
   }
 
@@ -81,6 +81,10 @@ export async function callN8n<T>(path: "expense" | "history", body: FormData | o
 
   const code = obj && KNOWN_CODES.includes(obj.code as ErrorCode) ? (obj.code as ErrorCode) : "INTERNAL";
   const message = obj && typeof obj.message === "string" && code !== "INTERNAL" ? obj.message : undefined;
-  if (code === "INTERNAL") console.error(`[n8n] ${path} failed with status ${res.status}`);
+  if (code === "INTERNAL") {
+    // Log the upstream message (server-side only) to make n8n misconfiguration visible in Vercel logs.
+    const upstream = obj && typeof obj.message === "string" ? obj.message.slice(0, 200) : "";
+    console.error(`[n8n] ${path} failed with status ${res.status}${upstream ? `: ${upstream}` : ""}`);
+  }
   return apiError(code, message);
 }
