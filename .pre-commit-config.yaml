@@ -1,0 +1,8 @@
+# Blocks commits that contain secrets.
+# Setup once: pip install pre-commit && pre-commit install
+# Full history scan: gitleaks git -v   |   folder without git: gitleaks dir .
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.24.3
+    hooks:
+      - id: gitleaks

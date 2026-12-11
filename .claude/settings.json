@@ -5,6 +5,8 @@
       "Read(./.env.*)",
       "Read(./**/.env)",
       "Read(./**/.env.*)",
+      "Read(./secrets/**)",
+      "Read(./**/service-account*.json)",
       "Read(./.vercel/**)",
       "Edit(./.env*)",
       "Bash(cat .env*)",
