@@ -60,7 +60,7 @@ export async function callN8n<T>(path: "expense" | "history", body: FormData | o
         ...(isForm ? {} : { "Content-Type": "application/json" }),
       },
       body: isForm ? body : JSON.stringify(body),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(path === "expense" ? 110_000 : 25_000),
       cache: "no-store",
     });
   } catch (e) {

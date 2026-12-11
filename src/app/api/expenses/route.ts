@@ -14,7 +14,7 @@ function reply<T>(body: ApiResponse<T>) {
 }
 
 // n8n + Gemini can take a while on large photos.
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // POST /api/expenses (multipart/form-data): firstName, lastName, employeeId, comment?, receipt?
 export async function POST(request: Request) {
