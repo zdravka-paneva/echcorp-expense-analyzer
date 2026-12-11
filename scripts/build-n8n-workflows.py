@@ -413,6 +413,9 @@ let error_code, http, code, message;
 if (unreadable) {
   error_code = 'UNREADABLE_RECEIPT'; http = 422; code = 'UNREADABLE_RECEIPT';
   message = 'Не успяхме да разчетем бележката. Снимайте я отново на добра светлина или опишете разхода в коментара.';
+} else if (aiFailed && /too many requests|rate limit|quota|429/i.test(JSON.stringify(j.error || ''))) {
+  error_code = 'AI_RATE_LIMITED'; http = 429; code = 'RATE_LIMITED';
+  message = 'AI услугата е претоварена в момента. Опитайте отново след минута.';
 } else if (aiFailed) {
   error_code = 'AI_EXTRACTION_FAILED'; http = 422; code = 'UNREADABLE_RECEIPT';
   message = 'AI моделът не успя да обработи бележката. Опитайте с по-ясна снимка или опишете разхода в коментара.';
