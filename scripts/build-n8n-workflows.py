@@ -21,6 +21,8 @@ POLICY_VERSION = "v1.0-2026-12-08"
 EXTRACT_SYSTEM = (PROMPTS / "extract-system.md").read_text()
 EXTRACT_USER = "=" + (PROMPTS / "extract-user.md").read_text()
 JAILBREAK_SYSTEM = (PROMPTS / "jailbreak-classifier.md").read_text()
+CFO_SYSTEM = "=" + (PROMPTS / "cfo-agent-system.md").read_text()
+EMBEDDING_MODEL = "models/gemini-embedding-2"  # 3072 dims, must match expense_documents.embedding
 
 NS = uuid.UUID("6f1c2b1e-9a57-4c55-9c8e-0e5a1b7f3d10")
 
@@ -777,11 +779,267 @@ def wf9():
     return workflow("WF-9 Error Handler", n, c, error_wf=False)
 
 
+# ---------- WF-3 CFO Assistant ----------
+
+NORMALIZE_CFO = NORMALIZE_COMMON + r"""
+const body = $input.first().json.body || {};
+const first_name = clean(body.firstName, 60);
+const last_name = clean(body.lastName, 60);
+const employee_id = clean(body.employeeId, 40);
+const message = String(body.message ?? '').normalize('NFC').replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, ' ').trim();
+const session_id = clean(body.sessionId, 64);
+let error = null;
+if (!NAME_RE.test(first_name) || !NAME_RE.test(last_name)) error = 'Невалидни имена.';
+else if (!ID_RE.test(employee_id)) error = 'Невалиден служебен номер.';
+else if (!message) error = 'Напишете въпрос.';
+else if (message.length > 2000) error = 'Въпросът е до 2000 символа.';
+else if (!/^[A-Za-z0-9-]{8,64}$/.test(session_id)) error = 'Невалидна сесия.';
+return [{ json: { valid: !error, error_message: error, first_name, last_name, employee_id, message, session_id, execution_id: $execution.id } }];
+"""
+
+CFO_FORBIDDEN = r"""
+return [{ json: { status: 403, body: { ok: false, code: 'UNKNOWN_EMPLOYEE', message: 'Нямате достъп до асистента на финансовия директор.' } } }];
+"""
+
+CFO_PREPARE = r"""
+// Memory is keyed by the verified user + browser session, so a session id alone cannot read another user's chat.
+const j = $input.first().json;
+return [{ json: { ...j, session_key: `${j.user_id}:${j.session_id}` } }];
+"""
+
+CFO_SUCCESS = r"""
+const answer = String($json.output ?? '').trim() || 'Нямам отговор на този въпрос.';
+return [{ json: { status: 200, body: { ok: true, data: { answer } } } }];
+"""
+
+CFO_ERROR = r"""
+const j = $json || {};
+const err = typeof j.error === 'string' ? j.error : (j.error && j.error.message) || 'unknown';
+const limited = /too many requests|rate limit|quota|429/i.test(err);
+return [{ json: {
+  log: { source: 'workflow', error_code: limited ? 'AI_RATE_LIMITED' : 'CFO_AGENT_FAILED', error_message: String(err).slice(0, 2000),
+         workflow_name: $workflow.name, node_name: 'CFO Agent', execution_id: $execution.id, payload: {} },
+  status: limited ? 429 : 500,
+  body: { ok: false, code: limited ? 'RATE_LIMITED' : 'INTERNAL',
+          message: limited ? 'AI услугата е претоварена. Опитайте отново след минута.' : 'Асистентът не успя да отговори. Опитайте отново.' },
+} }];
+"""
+
+
+def rpc_tool(name, fn, description, body_expr, pos):
+    return node(
+        name,
+        "n8n-nodes-base.httpRequestTool",
+        4.2,
+        {
+            "toolDescription": description,
+            "method": "POST",
+            "url": SUPABASE_URL + "/rest/v1/rpc/" + fn,
+            "authentication": "predefinedCredentialType",
+            "nodeCredentialType": "supabaseApi",
+            "sendBody": True,
+            "specifyBody": "json",
+            "jsonBody": body_expr,
+            "options": {},
+        },
+        pos,
+    )
+
+
+def embeddings(name, pos):
+    return node(name, "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini", 1, {"modelName": EMBEDDING_MODEL}, pos)
+
+
+def wf3():
+    n, c = [], {}
+
+    def at(col, row):
+        return [col * 240, row * 200]
+
+    n += [
+        webhook("Webhook POST /cfo-chat", "cfo-chat", at(0, 0)),
+        code("Normalize input", NORMALIZE_CFO, at(1, 0)),
+        if_true("Valid input?", "={{ $json.valid }}", at(2, 0)),
+        code("Validation error", VALIDATION_ERROR, at(3, 2)),
+        sb_get_all("Find employee", "users", "employee_id", "={{ $json.employee_id }}", at(3, 0), return_all=False, limit=5),
+        code("Verify employee", VERIFY_EMPLOYEE, at(4, 0)),
+        if_true("Is CFO?", "={{ !!$json.user_id && $json.user_role === 'cfo' }}", at(5, 0)),
+        code("Forbidden", CFO_FORBIDDEN, at(6, 2)),
+        code("Prepare session", CFO_PREPARE, at(6, 0)),
+        node(
+            "CFO Agent",
+            "@n8n/n8n-nodes-langchain.agent",
+            2,
+            {
+                "promptType": "define",
+                "text": "={{ $json.message }}",
+                "options": {"systemMessage": CFO_SYSTEM, "maxIterations": 8},
+            },
+            at(7, 0),
+            retryOnFail=True, maxTries=2, waitBetweenTries=2000, onError="continueErrorOutput",
+        ),
+        node(
+            "Gemini Flash (CFO)",
+            "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+            1,
+            {"modelName": GEMINI_MODEL, "options": {"temperature": 0.2}},
+            at(6, 2) if False else [7 * 240 - 160, 260],
+        ),
+        node(
+            "Chat memory",
+            "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+            1.3,
+            {"sessionIdType": "customKey", "sessionKey": "={{ $('Prepare session').item.json.session_key }}", "contextWindowLength": 10},
+            [7 * 240 - 40, 260],
+        ),
+        rpc_tool(
+            "expense_summary",
+            "cfo_summary",
+            "Exact totals of all expenses in BGN: overall, by status, by category and by employee. Optional date range.",
+            "={{ JSON.stringify({ p_from: $fromAI('date_from', 'Start date YYYY-MM-DD, or empty string for no limit', 'string') || null, p_to: $fromAI('date_to', 'End date YYYY-MM-DD, or empty string for no limit', 'string') || null }) }}",
+            [7 * 240 + 80, 260],
+        ),
+        rpc_tool(
+            "list_expenses",
+            "cfo_list_expenses",
+            "Exact list of expenses with employee, merchant, amount, status and reason. Filters are optional.",
+            "={{ JSON.stringify({ p_status: $fromAI('status', 'One of Approved, Rejected, Manual Review, or empty string for all', 'string') || null, p_category: $fromAI('category', 'One of food, business_meal, tobacco, local_transport, travel, it_equipment, training, other, or empty string for all', 'string') || null, p_employee: $fromAI('employee', 'Employee full name, part of the name, or employee ID; empty string for all', 'string') || null, p_from: $fromAI('date_from', 'Start date YYYY-MM-DD or empty string', 'string') || null, p_to: $fromAI('date_to', 'End date YYYY-MM-DD or empty string', 'string') || null, p_limit: 50 }) }}",
+            [7 * 240 + 200, 260],
+        ),
+        node(
+            "search_expenses",
+            "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+            1.3,
+            {
+                "mode": "retrieve-as-tool",
+                "toolName": "search_expenses",
+                "toolDescription": "Semantic search over expense descriptions (merchant, employee comment, category, status reason). Returns only the closest matches; never use it for totals.",
+                "tableName": {"__rl": True, "value": "expense_documents", "mode": "list", "cachedResultName": "expense_documents"},
+                "topK": 10,
+                "options": {"queryName": "match_expense_documents"},
+            },
+            [7 * 240 + 320, 260],
+        ),
+        embeddings("Gemini embeddings (search)", [7 * 240 + 320, 460]),
+        code("Success response", CFO_SUCCESS, at(8, -1)),
+        code("Build error", CFO_ERROR, at(8, 1)),
+        sb_create(
+            "Log error",
+            "error_logs",
+            [
+                ("source", "={{ $json.log.source }}"),
+                ("error_code", "={{ $json.log.error_code }}"),
+                ("error_message", "={{ $json.log.error_message }}"),
+                ("workflow_name", "={{ $json.log.workflow_name }}"),
+                ("node_name", "={{ $json.log.node_name }}"),
+                ("execution_id", "={{ $json.log.execution_id }}"),
+            ],
+            at(9, 1),
+            retryOnFail=True, maxTries=2, onError="continueRegularOutput",
+        ),
+        code("Error response", "return [{ json: { status: $('Build error').first().json.status, body: $('Build error').first().json.body } }];", at(10, 1)),
+        respond("Respond to Webhook", at(11, 0)),
+    ]
+    connect(c, "Webhook POST /cfo-chat", "Normalize input")
+    connect(c, "Normalize input", "Valid input?")
+    connect(c, "Valid input?", "Find employee", 0)
+    connect(c, "Valid input?", "Validation error", 1)
+    connect(c, "Validation error", "Respond to Webhook")
+    connect(c, "Find employee", "Verify employee")
+    connect(c, "Verify employee", "Is CFO?")
+    connect(c, "Is CFO?", "Prepare session", 0)
+    connect(c, "Is CFO?", "Forbidden", 1)
+    connect(c, "Forbidden", "Respond to Webhook")
+    connect(c, "Prepare session", "CFO Agent")
+    connect(c, "CFO Agent", "Success response", 0)
+    connect(c, "CFO Agent", "Build error", 1)
+    connect(c, "Success response", "Respond to Webhook")
+    connect(c, "Build error", "Log error")
+    connect(c, "Log error", "Error response")
+    connect(c, "Error response", "Respond to Webhook")
+    connect(c, "Gemini Flash (CFO)", "CFO Agent", 0, kind="ai_languageModel")
+    connect(c, "Chat memory", "CFO Agent", 0, kind="ai_memory")
+    for t in ["expense_summary", "list_expenses", "search_expenses"]:
+        connect(c, t, "CFO Agent", 0, kind="ai_tool")
+    connect(c, "Gemini embeddings (search)", "search_expenses", 0, kind="ai_embedding")
+    return workflow("WF-3 CFO Assistant", n, c)
+
+
+# ---------- WF-4 Sync expenses to vector store ----------
+
+BUILD_DOCS = r"""
+// One short document per expense (fits in one chunk). Numbers here are for semantic context only;
+// the CFO agent takes exact numbers from SQL.
+const STATUS = { 'Approved': 'одобрен', 'Rejected': 'отказан', 'Manual Review': 'чака ръчен преглед' };
+return $input.all().filter(i => i.json && i.json.id).slice(0, 50).map(({ json: e }) => ({ json: {
+  content: [
+    `Разход на ${e.first_name} ${e.last_name} (${e.employee_id})`,
+    `категория ${e.category}, статус ${STATUS[e.status] || e.status}`,
+    e.merchant ? `търговец ${e.merchant}` : null,
+    e.receipt_date ? `дата ${e.receipt_date}` : `въведен ${String(e.created_at).slice(0, 10)}`,
+    e.amount != null ? `сума ${e.amount} ${e.currency || ''} (${e.amount_bgn ?? '?'} лв.)` : 'сума неизвестна',
+    e.employee_comment ? `коментар: ${String(e.employee_comment).slice(0, 300)}` : null,
+    `причина: ${e.status_reason}`,
+  ].filter(Boolean).join('; '),
+  expense_id: e.id, employee_id: e.employee_id, employee: `${e.first_name} ${e.last_name}`,
+  status: e.status, category: e.category, amount_bgn: e.amount_bgn,
+  date: e.receipt_date || String(e.created_at).slice(0, 10),
+} }));
+"""
+
+
+def wf4():
+    n, c = [], {}
+    meta = [("expense_id", "={{ $json.expense_id }}"), ("employee_id", "={{ $json.employee_id }}"),
+            ("employee", "={{ $json.employee }}"), ("status", "={{ $json.status }}"),
+            ("category", "={{ $json.category }}"), ("amount_bgn", "={{ $json.amount_bgn }}"), ("date", "={{ $json.date }}")]
+    n += [
+        node("Every 5 minutes", "n8n-nodes-base.scheduleTrigger", 1.2,
+             {"rule": {"interval": [{"field": "minutes", "minutesInterval": 5}]}}, [0, 0]),
+        node("Get new expenses", "n8n-nodes-base.supabase", 1,
+             {"operation": "getAll", "tableId": "expenses_to_embed", "returnAll": True, "filterType": "none"}, [240, 0],
+             retryOnFail=True, maxTries=3, waitBetweenTries=2000),
+        code("Build documents", BUILD_DOCS, [480, 0]),
+        node(
+            "Insert into vector store",
+            "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+            1.3,
+            {
+                "mode": "insert",
+                "tableName": {"__rl": True, "value": "expense_documents", "mode": "list", "cachedResultName": "expense_documents"},
+                "options": {"queryName": "match_expense_documents"},
+            },
+            [720, 0],
+            retryOnFail=True, maxTries=2, waitBetweenTries=5000,
+        ),
+        node(
+            "Expense document",
+            "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+            1.1,
+            {
+                "jsonMode": "expressionData",
+                "jsonData": "={{ $json.content }}",
+                "options": {"metadata": {"metadataValues": [{"name": k, "value": v} for k, v in meta]}},
+            },
+            [800, 220],
+        ),
+        embeddings("Gemini embeddings (insert)", [640, 220]),
+    ]
+    connect(c, "Every 5 minutes", "Get new expenses")
+    connect(c, "Get new expenses", "Build documents")
+    connect(c, "Build documents", "Insert into vector store")
+    connect(c, "Expense document", "Insert into vector store", 0, kind="ai_document")
+    connect(c, "Gemini embeddings (insert)", "Insert into vector store", 0, kind="ai_embedding")
+    return workflow("WF-4 Sync Expenses to Vector Store", n, c)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for fname, wf in [
         ("WF-1-expense-intake.json", wf1()),
         ("WF-2-expense-history.json", wf2()),
+        ("WF-3-cfo-assistant.json", wf3()),
+        ("WF-4-sync-vector-store.json", wf4()),
         ("WF-9-error-handler.json", wf9()),
     ]:
         (OUT / fname).write_text(json.dumps(wf, indent=2, ensure_ascii=False) + "\n")

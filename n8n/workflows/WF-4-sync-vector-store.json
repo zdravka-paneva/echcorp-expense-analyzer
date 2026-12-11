@@ -1,0 +1,211 @@
+{
+  "name": "WF-4 Sync Expenses to Vector Store",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "ab9692a2-e2a6-57e5-b02b-62214eddc372",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "expenses_to_embed",
+        "returnAll": true,
+        "filterType": "none"
+      },
+      "id": "6bb65a4d-f8d9-58a1-b6e8-e5f002750dfe",
+      "name": "Get new expenses",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One short document per expense (fits in one chunk). Numbers here are for semantic context only;\n// the CFO agent takes exact numbers from SQL.\nconst STATUS = { 'Approved': 'одобрен', 'Rejected': 'отказан', 'Manual Review': 'чака ръчен преглед' };\nreturn $input.all().filter(i => i.json && i.json.id).slice(0, 50).map(({ json: e }) => ({ json: {\n  content: [\n    `Разход на ${e.first_name} ${e.last_name} (${e.employee_id})`,\n    `категория ${e.category}, статус ${STATUS[e.status] || e.status}`,\n    e.merchant ? `търговец ${e.merchant}` : null,\n    e.receipt_date ? `дата ${e.receipt_date}` : `въведен ${String(e.created_at).slice(0, 10)}`,\n    e.amount != null ? `сума ${e.amount} ${e.currency || ''} (${e.amount_bgn ?? '?'} лв.)` : 'сума неизвестна',\n    e.employee_comment ? `коментар: ${String(e.employee_comment).slice(0, 300)}` : null,\n    `причина: ${e.status_reason}`,\n  ].filter(Boolean).join('; '),\n  expense_id: e.id, employee_id: e.employee_id, employee: `${e.first_name} ${e.last_name}`,\n  status: e.status, category: e.category, amount_bgn: e.amount_bgn,\n  date: e.receipt_date || String(e.created_at).slice(0, 10),\n} }));\n"
+      },
+      "id": "a96fa305-fad9-5fd8-bdc6-92d877c4ef64",
+      "name": "Build documents",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "expense_documents",
+          "mode": "list",
+          "cachedResultName": "expense_documents"
+        },
+        "options": {
+          "queryName": "match_expense_documents"
+        }
+      },
+      "id": "5088a70c-61b7-5a47-b21a-88a59152d22b",
+      "name": "Insert into vector store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        720,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.content }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "expense_id",
+                "value": "={{ $json.expense_id }}"
+              },
+              {
+                "name": "employee_id",
+                "value": "={{ $json.employee_id }}"
+              },
+              {
+                "name": "employee",
+                "value": "={{ $json.employee }}"
+              },
+              {
+                "name": "status",
+                "value": "={{ $json.status }}"
+              },
+              {
+                "name": "category",
+                "value": "={{ $json.category }}"
+              },
+              {
+                "name": "amount_bgn",
+                "value": "={{ $json.amount_bgn }}"
+              },
+              {
+                "name": "date",
+                "value": "={{ $json.date }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "4dddd488-c9b5-5195-a558-70d18cd7ddd0",
+      "name": "Expense document",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-embedding-2"
+      },
+      "id": "ab6353ed-7350-518b-a227-bed82f223379",
+      "name": "Gemini embeddings (insert)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        640,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Get new expenses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get new expenses": {
+      "main": [
+        [
+          {
+            "node": "Build documents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build documents": {
+      "main": [
+        [
+          {
+            "node": "Insert into vector store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expense document": {
+      "ai_document": [
+        [
+          {
+            "node": "Insert into vector store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini embeddings (insert)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Insert into vector store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "REPLACE_WITH_WF9_ID"
+  },
+  "pinData": {},
+  "active": false
+}
