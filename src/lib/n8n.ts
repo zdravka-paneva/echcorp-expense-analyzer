@@ -41,7 +41,7 @@ function config() {
  * Calls an n8n production webhook (/webhook/<path>) with the shared secret.
  * Never leaks the n8n URL or raw upstream errors to the caller.
  */
-export async function callN8n<T>(path: "expense" | "history", body: FormData | object): Promise<ApiResponse<T>> {
+export async function callN8n<T>(path: "expense" | "history" | "cfo-chat", body: FormData | object): Promise<ApiResponse<T>> {
   let base: string, secret: string;
   try {
     ({ base, secret } = config());
@@ -60,7 +60,7 @@ export async function callN8n<T>(path: "expense" | "history", body: FormData | o
         ...(isForm ? {} : { "Content-Type": "application/json" }),
       },
       body: isForm ? body : JSON.stringify(body),
-      signal: AbortSignal.timeout(path === "expense" ? 110_000 : 25_000),
+      signal: AbortSignal.timeout(path === "history" ? 25_000 : 110_000),
       cache: "no-store",
     });
   } catch (e) {

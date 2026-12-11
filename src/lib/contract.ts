@@ -72,3 +72,9 @@ export const STATUS_LABELS: Record<ExpenseStatus, string> = {
 export const MAX_COMMENT = 1000;
 export const MAX_FILE_BYTES = 4 * 1024 * 1024; // Vercel Functions body limit is 4.5 MB
 export const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
+
+export interface CfoChatAnswer {
+  answer: string;
+}
+
+export const MAX_CFO_MESSAGE = 2000;

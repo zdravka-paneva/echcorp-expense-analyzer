@@ -14,6 +14,7 @@ import {
   type HistoryData,
 } from "@/lib/contract";
 import { compressImage } from "@/lib/compress";
+import CfoAssistant from "@/components/CfoAssistant";
 
 type Employee = { firstName: string; lastName: string; employeeId: string };
 
@@ -72,6 +73,7 @@ const inputCls =
   "w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200";
 
 export default function ExpenseApp() {
+  const [mode, setMode] = useState<"employee" | "cfo">("employee");
   const [employee, setEmployee] = useState<Employee>({ firstName: "", lastName: "", employeeId: "" });
   const [comment, setComment] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -189,6 +191,27 @@ export default function ExpenseApp() {
         </div>
       </header>
 
+      <nav className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200 p-1 text-sm font-medium" aria-label="Режим">
+        {([
+          ["employee", "Служител"],
+          ["cfo", "Финансов директор"],
+        ] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setMode(key)}
+            aria-pressed={mode === key}
+            className={`rounded-lg px-3 py-2 ${mode === key ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {mode === "cfo" ? (
+        <CfoAssistant />
+      ) : (
+      <>
       <Card title="1. Служител">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="flex flex-col gap-1 text-sm font-medium text-slate-700">
@@ -330,6 +353,8 @@ export default function ExpenseApp() {
         {historyError && <p className="text-sm text-rose-700">{historyError}</p>}
         {history && <HistoryView data={history} />}
       </Card>
+      </>
+      )}
     </div>
   );
 }

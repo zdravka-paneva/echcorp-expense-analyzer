@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ALLOWED_MIME, MAX_COMMENT } from "./contract";
+import { ALLOWED_MIME, MAX_CFO_MESSAGE, MAX_COMMENT } from "./contract";
 
 const name = z
   .string()
@@ -39,3 +39,8 @@ export function sniffImageMime(buf: Uint8Array): AllowedMime | null {
     return "image/webp";
   return null;
 }
+
+export const cfoChatSchema = employeeSchema.extend({
+  message: z.string().trim().min(1, "Напишете въпрос").max(MAX_CFO_MESSAGE, `Въпросът е до ${MAX_CFO_MESSAGE} символа`),
+  sessionId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, "Невалидна сесия"),
+});
