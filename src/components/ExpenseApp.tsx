@@ -389,29 +389,45 @@ function HistoryView({ data }: { data: HistoryData }) {
       {expenses.length === 0 ? (
         <p className="text-sm text-slate-500">Все още нямате въведени разходи.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
-          {expenses.map((x) => (
-            <li key={x.id} className="flex flex-col gap-1 p-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-slate-900">{x.merchant || CATEGORY_LABELS[x.category]}</span>
-                  <StatusBadge status={x.status} />
-                  {x.has_image && <span title="С прикачена снимка">📎</span>}
-                </div>
-                <div className="text-xs text-slate-500">
-                  {CATEGORY_LABELS[x.category] ?? x.category} · {x.receipt_date ?? new Date(x.created_at).toLocaleDateString("bg-BG")}
-                </div>
-                <div className="truncate text-xs text-slate-500">{x.status_reason}</div>
-              </div>
-              <div className="shrink-0 text-right font-semibold text-slate-900">
-                {money(x.amount, x.currency)}
-                {x.currency && x.currency !== "BGN" && x.amount_bgn != null && (
-                  <div className="text-xs font-normal text-slate-500">≈ {bgn(x.amount_bgn)}</div>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="overflow-x-auto rounded-xl ring-1 ring-slate-200">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-3 py-2 font-medium">Дата</th>
+                <th className="px-3 py-2 font-medium">Търговец</th>
+                <th className="px-3 py-2 font-medium">Категория</th>
+                <th className="px-3 py-2 text-right font-medium">Сума</th>
+                <th className="px-3 py-2 font-medium">Статус</th>
+                <th className="px-3 py-2 font-medium">Причина</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {expenses.map((x) => (
+                <tr key={x.id} className="align-top">
+                  <td className="whitespace-nowrap px-3 py-2 text-slate-600">
+                    {x.receipt_date
+                      ? new Date(x.receipt_date).toLocaleDateString("bg-BG")
+                      : new Date(x.created_at).toLocaleDateString("bg-BG")}
+                  </td>
+                  <td className="px-3 py-2 font-medium text-slate-900">
+                    {x.merchant || "—"} {x.has_image && <span title="С прикачена снимка">📎</span>}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-slate-600">{CATEGORY_LABELS[x.category] ?? x.category}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-semibold text-slate-900">
+                    {money(x.amount, x.currency)}
+                    {x.currency && x.currency !== "BGN" && x.amount_bgn != null && (
+                      <div className="text-xs font-normal text-slate-500">≈ {bgn(x.amount_bgn)}</div>
+                    )}
+                  </td>
+                  <td className="px-3 py-2">
+                    <StatusBadge status={x.status} />
+                  </td>
+                  <td className="min-w-56 px-3 py-2 text-xs text-slate-500">{x.status_reason}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
