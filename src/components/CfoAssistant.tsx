@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import SimpleMarkdown from "@/components/SimpleMarkdown";
 import { MAX_CFO_MESSAGE, type ApiResponse, type CfoChatAnswer } from "@/lib/contract";
 
 type Msg = { role: "user" | "assistant" | "error"; text: string };
@@ -117,10 +118,10 @@ export default function CfoAssistant() {
                   ? "max-w-[85%] self-end rounded-2xl rounded-br-sm bg-indigo-600 px-3 py-2 text-sm text-white"
                   : m.role === "error"
                     ? "max-w-[85%] self-start rounded-2xl rounded-bl-sm bg-rose-50 px-3 py-2 text-sm text-rose-800 ring-1 ring-rose-200"
-                    : "max-w-[85%] self-start whitespace-pre-wrap rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 text-sm text-slate-900"
+                    : "max-w-[95%] self-start rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2 text-sm text-slate-900"
               }
             >
-              {m.text}
+              {m.role === "assistant" ? <SimpleMarkdown text={m.text} /> : m.text}
             </div>
           ))}
           {busy && <div className="self-start rounded-2xl bg-slate-100 px-3 py-2 text-sm text-slate-500">Мисля…</div>}
