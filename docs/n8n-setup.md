@@ -20,3 +20,8 @@ curl -s -X POST "$N8N_BASE_URL/webhook/history" \
   -H "X-Webhook-Secret: $N8N_WEBHOOK_SECRET" -H "Content-Type: application/json" \
   -d '{"firstName":"Иван","lastName":"Петров","employeeId":"TC-1001"}'
 ```
+
+## 4. Бонус: CFO асистент (WF-3 и WF-4)
+1. Импортирай `n8n/workflows/WF-4-sync-vector-store.json`. Избери credentials: „Get new expenses“ и „Insert into vector store“ → `Supabase TechCorp`; „Gemini embeddings (insert)“ → `Gemini`. Натисни **Execute workflow** веднъж (векторизира съществуващите разходи), после **Publish** (работи на всеки 5 минути).
+2. Импортирай `n8n/workflows/WF-3-cfo-assistant.json`. Credentials: Webhook → `TechCorp Webhook Secret`; „Find employee“, „Log error“, „expense_summary“, „list_expenses“, „search_expenses“ → `Supabase TechCorp`; „Gemini Flash (CFO)“ и „Gemini embeddings (search)“ → `Gemini`. Settings → Error Workflow = WF-9. **Publish**.
+3. В приложението: таб **„Финансов директор“** → Петя Стоянова, `CFO-001`.

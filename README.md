@@ -16,6 +16,8 @@
 4. **Policy engine** (детерминистичен Code node) решава Approved / Rejected / Manual Review с причина и записва в `expenses`.
 5. Секция **История** показва разходите на служителя, общата сума и разбивка по категория и статус. Обновява се автоматично и с бутон „Обнови“.
 
+**Бонус:** таб **„Финансов директор“**. Директорът (роля `cfo`) пише въпроси на естествен език („кои разходи чакат одобрение?“), а AI агент в n8n отговаря с точни числа от SQL и семантично търсене във векторната база (pgvector + `gemini-embedding-2`).
+
 Подробно: [docs/architecture.md](docs/architecture.md) · [docs/business-rules.md](docs/business-rules.md) · [docs/security.md](docs/security.md) · [docs/testing.md](docs/testing.md) · [docs/n8n-setup.md](docs/n8n-setup.md)
 
 ## Локално стартиране

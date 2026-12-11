@@ -15,6 +15,7 @@ Browser → Next.js `/api/*` (zod + magic bytes) → n8n webhook (Header Auth `X
 All responses: `{ ok: true, data }` or `{ ok: false, code, message }`. Codes → HTTP: `VALIDATION` 400, `UNKNOWN_EMPLOYEE` 403, `UNREADABLE_RECEIPT` 422, `RATE_LIMITED` 429, `INTERNAL` 500.
 
 - `POST /api/expenses` multipart: `firstName`, `lastName`, `employeeId`, `comment` (≤1000), `receipt` (optional; JPG/PNG/WEBP/GIF, ≤4 MB after browser compression) → n8n `POST /webhook/expense`. Returns the saved expense.
+- `POST /api/cfo-chat` JSON `{ firstName, lastName, employeeId, message (≤2000), sessionId }` → n8n `POST /webhook/cfo-chat`. Returns `{ answer }`. Role `cfo` is checked in n8n on every message.
 - `POST /api/history` JSON `{ firstName, lastName, employeeId }` → n8n `POST /webhook/history`. Returns `{ employee, expenses[], totals{count,total_bgn,approved_bgn,by_category,by_status} }`. POST (not GET) so names never land in URLs or logs.
 
 ## Where things are

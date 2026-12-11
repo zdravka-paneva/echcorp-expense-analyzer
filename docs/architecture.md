@@ -26,6 +26,12 @@ flowchart LR
 ## WF-2 Expense History (`POST /webhook/history`)
 Валидира служителя по същия начин, чете `expenses` по `user_id`, агрегира общо, одобрено, по категория и по статус.
 
+## WF-3 CFO Assistant (`POST /webhook/cfo-chat`) — бонус
+Проверява имена + ID **и роля `cfo`** при всяко съобщение (иначе 403). AI Agent (Gemini Flash, Simple Memory по `user_id:session_id`) с три read-only инструмента: `expense_summary` и `list_expenses` (SQL функции за точни числа) и `search_expenses` (векторно търсене). Виж `docs/adr/0004-cfo-assistant-rpc-tools.md`.
+
+## WF-4 Sync Expenses to Vector Store — бонус
+На всеки 5 минути чете `expenses_to_embed`, прави по един текстов документ на разход и го записва в `expense_documents` с `gemini-embedding-2` (3072 измерения).
+
 ## WF-9 Error Handler
 Error Trigger → Format error → `error_logs` (source = `error_workflow`). Задава се като Error Workflow на WF-1 и WF-2. Задейства се **само при production изпълнения**.
 
@@ -36,5 +42,6 @@ Error Trigger → Format error → `error_logs` (source = `error_workflow`). З�
 | `expenses` | разходи: снимка (URL), търговец, дата, сума, валута, `amount_bgn`, категория, статус + причина, `ai_extraction` jsonb, `policy_version` |
 | `jailbreak_attempts` | отделените инжектирани инструкции |
 | `error_logs` | очаквани и неочаквани грешки |
+| `expense_documents` | векторна база (pgvector, 3072 dims) за CFO асистента |
 
 RLS е включен на всички таблици без policies, а правата на `anon`/`authenticated` са отнети. Достъп има само `service_role` (n8n).
